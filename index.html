@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rwanda Grid Converter · Multi-Sheet</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg:      #0a0c0a;
+  --panel:   #0f1410;
+  --border:  #1e3020;
+  --border2: #2a4a30;
+  --accent:  #39ff6a;
+  --accent2: #00c9a7;
+  --dim:     #3a5c40;
+  --text:    #c8e8c8;
+  --muted:   #5a7a5a;
+  --warn:    #ffb830;
+  --err:     #ff4444;
+  --mono:    'Share Tech Mono', monospace;
+  --sans:    'Rajdhani', sans-serif;
+  --glow:    0 0 12px rgba(57,255,106,0.35);
+  --glow2:   0 0 8px rgba(0,201,167,0.3);
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+html,body{min-height:100%}
+
+body{
+  background:var(--bg); color:var(--text); font-family:var(--sans); font-size:15px;
+  min-height:100vh; display:flex; flex-direction:column; align-items:center;
+  padding:24px 16px 48px;
+  background-image:linear-gradient(rgba(57,255,106,.02) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(57,255,106,.02) 1px,transparent 1px);
+  background-size:40px 40px;
+}
+body.locked{overflow:hidden}
+
+.login-overlay{
+  position:fixed; inset:0; background:linear-gradient(135deg,rgba(0,0,0,.9),rgba(9,14,9,.96));
+  display:flex;align-items:center;justify-content:center;z-index:9999;
+  padding:1rem;transition:opacity .3s ease;
+}
+.login-overlay.hidden{opacity:0;pointer-events:none;visibility:hidden}
+.login-card{
+  width:min(420px,calc(100% - 2rem));background:rgba(5,7,4,.9);border:1px solid rgba(57,255,106,.3);
+  border-radius:18px;padding:30px 28px;display:flex;flex-direction:column;align-items:center;gap:16px;
+  box-shadow:0 0 35px rgba(0,0,0,.65);
+}
+.login-logo{width:140px;height:auto;filter:drop-shadow(0 0 18px rgba(57,255,106,.7));}
+.login-title{font-family:var(--mono);letter-spacing:2px;text-transform:uppercase;font-size:18px;color:var(--text);text-align:center}
+.login-subtitle{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;letter-spacing:1px}
+.login-field{width:100%;display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.login-field input{
+  border:1px solid rgba(57,255,106,.3);border-radius:6px;background:rgba(10,14,10,.8);
+  color:var(--text);padding:10px 12px;font-family:'Rajdhani',sans-serif;font-size:14px;letter-spacing:1px;
+}
+.login-btn{align-self:stretch;padding:12px 0;font-family:var(--mono);font-size:12px;letter-spacing:2px;border-radius:6px}
+.login-error{font-family:var(--mono);font-size:11px;color:var(--err);min-height:18px;letter-spacing:.5px}
+.login-helper{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;letter-spacing:1px}
+.login-helper strong{display:inline-flex;flex-direction:column;gap:2px;font-size:11px;color:var(--text);letter-spacing:1px;font-weight:700}
+
+.auth-banner{
+  width:100%;max-width:960px;margin:0 auto 16px;background:rgba(57,255,106,0.08);
+  border:1px solid rgba(57,255,106,0.4);border-radius:12px;padding:14px 18px;
+  font-family:var(--mono);font-size:12px;color:var(--accent2);
+  letter-spacing:1px;text-transform:uppercase;text-align:center;
+  box-shadow:var(--glow);
+}
+.auth-banner strong{font-size:13px;color:var(--text);}
+
+header{
+  width:100%; max-width:960px; border:1px solid var(--border2);
+  border-bottom:2px solid var(--accent); padding:16px 24px 14px;
+  margin-bottom:24px; position:relative; background:var(--panel);
+}
+header::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2),transparent)}
+.header-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.header-title{font-family:var(--mono);font-size:22px;color:var(--accent);
+  text-shadow:var(--glow);letter-spacing:2px;text-transform:uppercase}
+.header-sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:1px}
+.header-meta{margin-top:8px;display:flex;gap:16px;flex-wrap:wrap}
+.meta-chip{font-family:var(--mono);font-size:10px;color:var(--dim);
+  border:1px solid var(--border2);padding:2px 8px;letter-spacing:.5px}
+.meta-chip span{color:var(--accent2)}
+
+.accuracy-note{
+  margin-top:10px; padding:8px 12px; background:rgba(57,255,106,0.04);
+  border:1px solid var(--border2); border-left:3px solid var(--accent2);
+  font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:.5px;
+  line-height:1.7;
+}
+.accuracy-note b{color:var(--accent2)}
+.accuracy-note .anchor{color:var(--accent);font-weight:bold}
+
+.page-wrap{width:100%;max-width:960px}
+
+/* ── TABS ── */
+.tab-bar{display:flex}
+.tab-btn{
+  flex:1; padding:11px 0; background:var(--panel);
+  border:1px solid var(--border2); border-bottom:none;
+  color:var(--muted); font-family:var(--mono); font-size:12px;
+  letter-spacing:1.5px; text-transform:uppercase; cursor:pointer; transition:all .18s;
+}
+.tab-btn+.tab-btn{border-left:none}
+.tab-btn.active{color:var(--accent);text-shadow:var(--glow);background:#101810;
+  border-color:var(--accent);border-bottom:2px solid #101810;z-index:2}
+.tab-btn:not(.active):hover{color:var(--text);background:#0d120d}
+
+.main-panel{background:#101810;border:1px solid var(--accent);border-top:none;padding:28px 28px 32px}
+.tab-content{display:none}
+.tab-content.active{display:block}
+#tab-map{padding:0}
+
+/* ── MAP ── */
+.map-bar{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  background:rgba(10,12,10,.96);border-bottom:1px solid var(--border2);padding:10px 16px;
+}
+.map-hint{
+  width:100%;max-width:960px;margin:10px auto 8px;
+  font-family:var(--mono);font-size:12px;color:var(--text);letter-spacing:.8px;
+  text-align:left;background:rgba(5,7,4,.9);
+  border:1px solid var(--border2);border-radius:12px;
+  padding:12px 16px;line-height:1.6;
+}
+.map-hint strong{
+  display:block;font-size:13px;color:var(--accent2);letter-spacing:1px;
+  text-transform:uppercase;margin-bottom:6px;
+}
+.popup-actions{
+  margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;
+}
+.popup-actions button{
+  border:none;border-radius:4px;padding:4px 9px;font-family:var(--mono);font-size:10px;letter-spacing:.6px;
+  background:rgba(57,255,106,.1);color:var(--accent2);cursor:pointer;
+}
+.popup-actions button.delete{background:rgba(255,68,68,.1);color:var(--err);}
+.popup-actions button:hover{background:rgba(57,255,106,.25);}
+.popup-actions button.delete:hover{background:rgba(255,68,68,.3);}
+.map-locate-btn{
+  border-color:var(--accent2);
+  color:var(--accent2);
+  font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;
+}
+.map-locate-btn.active-layer{
+  border-color:var(--accent);color:var(--accent);
+  background:rgba(57,255,106,.08);
+}
+.map-ruler-btn.active-layer{
+  border-color:#00c4ff;color:#00c4ff;
+  background:rgba(0,196,255,.08);
+}
+.map-fullscreen-btn{border-color:var(--border2);color:var(--muted)}
+.map-ruler-output{
+  width:100%;max-width:960px;margin-top:4px;margin-bottom:4px;
+  font-family:var(--mono);font-size:11px;color:var(--accent2);letter-spacing:1px;text-align:center;
+}
+.ruler-tooltip {
+  background:rgba(0,0,0,0.8);
+  border:none;
+  border-radius:4px;
+  color:#fff;
+  padding:4px 8px;
+  font-size:11px;
+  letter-spacing:0.3px;
+}
+.map-bar-title{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
+.map-bar-coords{font-family:var(--mono);font-size:11px;color:var(--accent2);letter-spacing:.5px;flex:1;text-align:center}
+.map-bar-btns{display:flex;gap:8px;flex-wrap:wrap}
+.map-icon-btn{
+  background:none;border:1px solid var(--border2);color:var(--muted);
+  font-family:var(--mono);font-size:10px;padding:4px 12px;cursor:pointer;
+  letter-spacing:1px;text-transform:uppercase;transition:all .15s;
+}
+.map-icon-btn:hover{border-color:var(--accent2);color:var(--accent2)}
+.map-icon-btn.active-layer{border-color:var(--accent);color:var(--accent)}
+#tactical-map{
+  width:100%;
+  height:min(70vh,560px);
+  max-height:640px;
+  min-height:360px;
+  background:#060a06;
+  border-radius:14px;
+  border:1px solid var(--border2);
+  box-shadow:0 0 35px rgba(0,0,0,.35);
+}
+.map-legend-bar{width:100%;max-width:960px;margin:8px auto 0;font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;letter-spacing:1px}
+.leaflet-control-attribution{background:rgba(10,12,10,.85)!important;color:#3a5c40!important;font-size:9px!important}
+.leaflet-control-attribution a{color:#5a7a5a!important}
+.leaflet-control-zoom a{background:#0f1410!important;color:var(--accent)!important;border-color:var(--border2)!important;font-family:var(--mono)!important}
+.leaflet-control-zoom a:hover{background:#1a2a1a!important}
+
+.map-info-bar{
+  background:rgba(10,12,10,.96);border-top:1px solid var(--border2);
+  padding:10px 16px;display:none;gap:24px;flex-wrap:wrap;align-items:center;
+}
+.mib-item{display:flex;flex-direction:column;gap:2px}
+.mib-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+.mib-val{font-family:var(--mono);font-size:13px;color:var(--accent)}
+.mib-val.secondary{color:var(--accent2);font-size:11px}
+
+.history-panel{
+  background:rgba(10,12,10,.96);border-top:1px solid var(--border2);
+  padding:10px 16px;max-height:180px;overflow-y:auto;
+}
+.history-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.history-title{font-family:var(--mono);font-size:9px;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
+.history-clear{background:none;border:1px solid var(--border);color:var(--muted);font-family:var(--mono);font-size:9px;padding:2px 8px;cursor:pointer;letter-spacing:1px;transition:all .15s}
+.history-clear:hover{border-color:var(--err);color:var(--err)}
+.history-actions{display:flex;gap:8px;margin-left:auto;align-items:center}
+.history-route,.history-report{
+  background:none;border:1px solid var(--border);color:var(--muted);
+  font-family:var(--mono);font-size:10px;padding:3px 10px;cursor:pointer;
+  letter-spacing:1px;text-transform:uppercase;transition:all .15s;
+}
+.history-route:hover,.history-report:hover{border-color:var(--accent2);color:var(--accent2)}
+.history-route:active,.history-report:active{transform:scale(.97)}
+.history-route-toggle{
+  background:none;border:1px solid var(--border);color:var(--muted);
+  font-family:var(--mono);font-size:10px;padding:3px 10px;cursor:pointer;
+  letter-spacing:1px;text-transform:uppercase;transition:all .15s;
+}
+.history-route-toggle:hover{border-color:var(--accent2);color:var(--accent2)}
+.history-route-toggle:active{transform:scale(.97)}
+.history-list{display:flex;flex-direction:column;gap:4px}
+.history-item{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:5px 8px;border:1px solid var(--border);cursor:pointer;transition:all .15s;
+}
+.history-checkbox{
+  display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--muted);
+}
+.history-checkbox input{width:14px;height:14px;accent-color:var(--accent);}
+.history-item:hover{border-color:var(--accent2);background:rgba(0,201,167,.05)}
+.history-item.active-pin{border-color:var(--accent);background:rgba(57,255,106,.05)}
+.hi-num{font-family:var(--mono);font-size:9px;color:var(--muted);min-width:20px}
+.hi-grid{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:2px}
+.hi-src{font-family:var(--mono);font-size:9px;color:var(--dim);border:1px solid var(--border);padding:1px 5px}
+.hi-dms{font-family:var(--mono);font-size:10px;color:var(--text)}
+.hi-del{margin-left:auto;background:none;border:none;color:var(--border2);font-size:14px;cursor:pointer;transition:color .15s;padding:0 4px}
+.hi-del:hover{color:var(--err)}
+.hi-name{font-family:var(--mono);font-size:11px;color:#39ff6a;letter-spacing:1px;min-width:120px}
+.hi-distance{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:1px;border-left:1px solid var(--border);padding-left:6px}
+.hi-distance.delta{color:var(--accent2);border-left-color:var(--accent2)}
+.no-pins{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;padding:16px 0;letter-spacing:1px}
+
+/* ── CONVERTER TABS ── */
+.section-label{
+  font-family:var(--mono);font-size:10px;color:var(--dim);
+  letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;
+  border-bottom:1px solid var(--border);padding-bottom:6px;
+}
+.input-group{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:20px}
+.field{display:flex;flex-direction:column;gap:6px}
+label{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+input[type="text"],input[type="number"],select{
+  background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  font-family:var(--mono);font-size:16px;padding:10px 14px;outline:none;
+  transition:border-color .15s,box-shadow .15s;width:100%;letter-spacing:1px;
+  -webkit-appearance:none;appearance:none;
+}
+input:focus,select:focus{border-color:var(--accent);box-shadow:var(--glow)}
+select{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235a7a5a'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;cursor:pointer;
+}
+.dms-fields{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dms-row{display:flex;flex-direction:column;gap:6px}
+
+.btn-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;align-items:center}
+.convert-btn{
+  background:transparent;border:1.5px solid var(--accent);color:var(--accent);
+  font-family:var(--mono);font-size:13px;letter-spacing:2.5px;text-transform:uppercase;
+  padding:12px 32px;cursor:pointer;transition:all .18s;text-shadow:var(--glow);box-shadow:var(--glow);
+}
+.convert-btn:hover{background:rgba(57,255,106,.1);box-shadow:0 0 24px rgba(57,255,106,.5)}
+.convert-btn:active{transform:scale(.98)}
+.show-map-btn{
+  background:transparent;border:1.5px solid var(--accent2);color:var(--accent2);
+  font-family:var(--mono);font-size:12px;letter-spacing:2px;text-transform:uppercase;
+  padding:12px 24px;cursor:pointer;transition:all .18s;text-shadow:var(--glow2);box-shadow:var(--glow2);
+  display:none;align-items:center;gap:8px;
+}
+.show-map-btn:hover{background:rgba(0,201,167,.1);box-shadow:0 0 20px rgba(0,201,167,.4)}
+.show-map-btn.visible{display:inline-flex}
+
+.result-card{margin-top:24px;background:var(--bg);border:1px solid var(--border2);overflow:hidden;display:none}
+.result-card.show{display:block}
+.result-header{
+  background:var(--border);padding:8px 16px;font-family:var(--mono);font-size:10px;
+  color:var(--dim);letter-spacing:2px;text-transform:uppercase;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.copy-btn{background:none;border:1px solid var(--dim);color:var(--muted);font-family:var(--mono);font-size:9px;padding:3px 10px;cursor:pointer;letter-spacing:1px;text-transform:uppercase;transition:all .15s}
+.copy-btn:hover{border-color:var(--accent2);color:var(--accent2)}
+.copy-btn.copied{border-color:var(--accent);color:var(--accent)}
+.result-body{padding:20px 16px}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.result-item{display:flex;flex-direction:column;gap:4px}
+.result-item .r-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+.result-item .r-value{font-family:var(--mono);font-size:18px;color:var(--accent);text-shadow:var(--glow);letter-spacing:1px}
+.result-item.secondary .r-value{font-size:14px;color:var(--accent2);text-shadow:var(--glow2)}
+.result-item.gridref .r-value{font-size:28px;letter-spacing:4px}
+
+.result-precision{
+  margin:8px 16px 4px; padding:6px 10px;
+  background:rgba(0,201,167,0.05); border:1px solid rgba(0,201,167,0.2);
+  font-family:var(--mono); font-size:10px; color:var(--accent2); letter-spacing:.5px;
+}
+
+.err-msg{margin-top:14px;background:rgba(255,68,68,.08);border:1px solid rgba(255,68,68,.35);color:var(--err);font-family:var(--mono);font-size:12px;padding:10px 14px;letter-spacing:.5px;display:none}
+.err-msg.show{display:block}
+
+.steps-toggle{margin-top:20px;background:none;border:none;color:var(--dim);font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;padding:0;display:flex;align-items:center;gap:8px;transition:color .15s}
+.steps-toggle:hover{color:var(--accent2)}
+.steps-toggle::before{content:'▶';font-size:8px;transition:transform .2s}
+.steps-toggle.open::before{transform:rotate(90deg)}
+.steps-box{margin-top:12px;background:rgba(0,0,0,.4);border:1px solid var(--border);border-left:3px solid var(--border2);padding:16px;display:none}
+.steps-box.show{display:block}
+.step-line{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.8;padding:2px 0}
+.step-line .k{color:var(--dim)}
+.step-line .v{color:var(--text)}
+.step-line .hi{color:var(--accent)}
+.step-line .hi2{color:var(--accent2)}
+.step-line.divider{border-top:1px solid var(--border);margin:6px 0;padding-top:8px;color:var(--dim);font-size:9px;letter-spacing:2px;text-transform:uppercase}
+
+.sheet-info{margin-top:28px;border:1px solid var(--border);padding:14px 16px;background:rgba(57,255,106,.02)}
+.info-title{font-family:var(--mono);font-size:9px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.info-item{display:flex;flex-direction:column;gap:2px}
+.info-item .i-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px}
+.info-item .i-val{font-family:var(--mono);font-size:11px;color:var(--text)}
+.info-item .i-val.accent{color:var(--accent2)}
+.sep{border:none;border-top:1px solid var(--border);margin:20px 0}
+
+.mode-toggle{display:flex;margin-bottom:20px;border:1px solid var(--border2);width:fit-content}
+.mode-btn{background:transparent;border:none;color:var(--muted);font-family:var(--mono);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;padding:7px 18px;cursor:pointer;transition:all .15s;border-right:1px solid var(--border2)}
+.mode-btn:last-child{border-right:none}
+.mode-btn.active{background:rgba(57,255,106,.08);color:var(--accent)}
+.mode-btn:not(.active):hover{color:var(--text)}
+
+/* ── Markers ── */
+.tac-marker{width:28px;height:28px;position:relative}
+.tac-dot{width:10px;height:10px;background:#39ff6a;border-radius:50%;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 12px #39ff6a,0 0 4px #39ff6a;animation:pd 1.5s infinite}
+.tac-ring{width:28px;height:28px;border:1.5px solid #39ff6a;border-radius:50%;position:absolute;top:0;left:0;opacity:.5;animation:pr 1.5s infinite}
+.tac-old .tac-dot{background:#00c9a7;box-shadow:0 0 8px #00c9a7;animation:none}
+.tac-old .tac-ring{border-color:#00c9a7;animation:none;opacity:.3}
+.tac-cal .tac-dot{background:#ffb830;box-shadow:0 0 8px #ffb830;animation:none;width:8px;height:8px}
+.tac-cal .tac-ring{border-color:#ffb830;animation:none;opacity:.4}
+@keyframes pd{0%,100%{opacity:1}50%{opacity:.6}}
+@keyframes pr{0%{transform:scale(.7);opacity:.6}100%{transform:scale(1.3);opacity:0}}
+
+.history-panel::-webkit-scrollbar{width:4px}
+.history-panel::-webkit-scrollbar-thumb{background:var(--border2)}
+
+footer{margin-top:16px;font-family:var(--mono);font-size:9px;color:var(--border2);letter-spacing:1px;text-align:center}
+
+@media(max-width:600px){
+  .main-panel{padding:20px 14px 24px}
+  .dms-fields{grid-template-columns:1fr}
+  #tactical-map{height:min(60vh,420px);min-height:320px}
+  .map-bar{flex-direction:column;align-items:flex-start}
+}
+
+/* ── SHEET SELECTOR ── */
+.sheet-selector-bar{
+  width:100%;max-width:960px;margin-bottom:0;
+  display:flex;align-items:stretch;gap:0;
+  border:1px solid var(--border2);border-bottom:none;
+  background:var(--bg);
+}
+.sheet-selector-label{
+  font-family:var(--mono);font-size:9px;color:var(--dim);letter-spacing:2px;
+  text-transform:uppercase;padding:8px 12px;border-right:1px solid var(--border2);
+  display:flex;align-items:center;white-space:nowrap;background:rgba(0,0,0,.2);
+}
+.sheet-btn{
+  flex:1;padding:8px 4px;background:transparent;border:none;border-right:1px solid var(--border2);
+  color:var(--muted);font-family:var(--mono);font-size:10px;letter-spacing:1px;
+  text-transform:uppercase;cursor:pointer;transition:all .15s;text-align:center;
+}
+.sheet-btn:last-child{border-right:none;}
+.sheet-btn:hover{background:rgba(57,255,106,.06);color:var(--text);}
+.sheet-btn.active-sheet{
+  background:rgba(57,255,106,.12);color:var(--accent);
+  text-shadow:var(--glow);border-bottom:2px solid var(--accent);
+}
+.sheet-badge{
+  display:inline-block;margin-left:4px;font-size:8px;padding:1px 4px;
+  border:1px solid var(--border2);color:var(--dim);vertical-align:middle;
+}
+.sheet-badge.anchored{border-color:var(--accent2);color:var(--accent2);}
+</style>
+</head>
+<body class="locked">
+  <div class="login-overlay" id="login-overlay">
+    <div class="login-card">
+      <img src="image.png" alt="ASRAT GROUP GAKO logo" class="login-logo" onerror="this.style.display='none'">
+      <div class="login-title">GRID CONVERTER ACCESS</div>
+      <div class="login-subtitle">Authenticate to unlock the precision converter.</div>
+      <label class="login-field">
+        <span>Password</span>
+        <input type="password" id="login-password" autocomplete="current-password" placeholder="Enter password">
+      </label>
+      <button class="convert-btn login-btn" id="login-submit" type="button">Unlock</button>
+      <div class="login-error" id="login-message"></div>
+      <div class="login-helper"><strong>ASRAT GROUP GAKO<br>Copyright© 2026<br>All rights reserved.</strong></div>
+    </div>
+  </div>
+
+<header>
+  <div class="header-row">
+    <span class="header-title">Grid Converter</span>
+    <span class="header-sub">// Multi-Sheet · WGS84 · ASRAT GROUP</span>
+  </div>
+  <div class="header-meta">
+    <div class="meta-chip">SCALE <span>1:50,000</span></div>
+    <div class="meta-chip">DATUM <span>WGS84</span></div>
+    <div class="meta-chip">PROJECTION <span>TM CM=30°E</span></div>
+    <div class="meta-chip">CI <span>25 m</span></div>
+    <div class="meta-chip">ACCURACY <span>&lt; 1 m</span></div>
+  </div>
+  <div class="accuracy-note">
+    <b>Geodetic Engine:</b> Transverse Mercator · CM 30°E · WGS84 · k₀=0.9996 · 4 sheets loaded<br>
+    <b>Active Sheet:</b> <span id="hdr-sheet-name">GAKO</span> &nbsp;|&nbsp; <span id="hdr-anchor-note">Anchor: 201515 ↔ 02°14'49.319"S / 30°10'50.464"E · error &lt; 0.03 m</span>
+  </div>
+</header>
+<div class="auth-banner"><strong>App stays locked until you authenticate.</strong> Unlock the converter and live location tools after you log in.</div>
+
+<!-- ── SHEET SELECTOR ── -->
+<div class="sheet-selector-bar" id="sheet-selector-bar">
+  <span class="sheet-selector-label">📋 Sheet</span>
+  <button class="sheet-btn active-sheet" onclick="selectSheet('gako')" id="sbtn-gako">GAKO<span class="sheet-badge anchored">GPS</span></button>
+  <button class="sheet-btn" onclick="selectSheet('gabiro')"  id="sbtn-gabiro">GABIRO<span class="sheet-badge anchored">REF</span></button>
+  <button class="sheet-btn"             onclick="selectSheet('mihindi')" id="sbtn-mihindi">MIHINDI<span class="sheet-badge anchored">REF</span></button>
+  <button class="sheet-btn"             onclick="selectSheet('nyagatare')" id="sbtn-nyagatare">NYAGATARE<span class="sheet-badge anchored">REF</span></button>
+</div>
+
+<div class="page-wrap">
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('g2c')">▤ Grid → Geo</button>
+    <button class="tab-btn"        onclick="switchTab('c2g')">◎ Geo → Grid</button>
+    <button class="tab-btn"        onclick="switchTab('map')">⊕ Map View</button>
+  </div>
+
+  <div class="main-panel">
+    <div class="tab-content active" id="tab-g2c">
+      <div class="section-label">Input · 6-Figure Grid Reference</div>
+      <div class="input-group">
+        <div class="field" style="max-width:280px">
+          <label>Grid Reference (6 digits)</label>
+          <input type="text" id="grid-input" maxlength="6" placeholder="e.g. 201515" oninput="this.value=this.value.replace(/\D/g,'')"/>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="convert-btn" onclick="convertGrid()">▶ CONVERT</button>
+        <button class="show-map-btn" id="g2c-map-btn" onclick="goToMap()">⊕ SHOW ON MAP</button>
+      </div>
+      <div class="err-msg" id="g2c-err"></div>
+      <div class="result-card" id="g2c-result">
+        <div class="result-header"><span>OUTPUT · WGS84 GEOGRAPHIC COORDINATES</span><button class="copy-btn" id="g2c-copy" onclick="copyResult('g2c')">⧉ COPY</button></div>
+        <div class="result-precision" id="g2c-prec"></div>
+        <div class="result-body"><div class="result-grid"><div class="result-item"><div class="r-label">Latitude (DMS)</div><div class="r-value" id="out-lat-dms">—</div></div><div class="result-item"><div class="r-label">Longitude (DMS)</div><div class="r-value" id="out-lon-dms">—</div></div><div class="result-item secondary"><div class="r-label">Latitude (Decimal °)</div><div class="r-value" id="out-lat-dec">—</div></div><div class="result-item secondary"><div class="r-label">Longitude (Decimal °)</div><div class="r-value" id="out-lon-dec">—</div></div></div></div>
+      </div>
+      <button class="steps-toggle" id="g2c-steps-btn" onclick="toggleSteps('g2c')" style="display:none">CALCULATION STEPS</button>
+      <div class="steps-box" id="g2c-steps"></div>
+      <hr class="sep">
+      <div class="sheet-info"><div class="info-title">// <span id="sheet-info-name">GAKO</span> Sheet · Active Grid Constants</div><div class="info-grid"><div class="info-item"><div class="i-label">Sheet</div><div class="i-val accent" id="sheet-info-name2">GAKO</div></div><div class="info-item"><div class="i-label">Description</div><div class="i-val" id="sheet-info-desc">Rwanda TLM 50K · Kigali / Rwamagana · Ed.2</div></div><div class="info-item"><div class="i-label">Projection</div><div class="i-val">Transverse Mercator</div></div><div class="info-item"><div class="i-label">Central Meridian</div><div class="i-val">30°00'00"E</div></div><div class="info-item"><div class="i-label">Scale Factor k₀</div><div class="i-val">0.9996</div></div><div class="info-item"><div class="i-label">Ellipsoid</div><div class="i-val">WGS84</div></div><div class="info-item"><div class="i-label">Base Easting</div><div class="i-val accent" id="sheet-info-baseE">499990.3318 m</div></div><div class="info-item"><div class="i-label">Base Northing</div><div class="i-val accent" id="sheet-info-baseN">9700132.8125 m</div></div><div class="info-item"><div class="i-label">TM Easting Range</div><div class="i-val" id="sheet-info-tmEmin">—</div>–<div class="i-val" id="sheet-info-tmEmax">—</div></div><div class="info-item"><div class="i-label">TM Northing Range</div><div class="i-val" id="sheet-info-tmNmin">—</div>–<div class="i-val" id="sheet-info-tmNmax">—</div></div><div class="info-item"><div class="i-label">Grid E range</div><div class="i-val" id="sheet-info-gEmin">0</div>–<div class="i-val" id="sheet-info-gEmax">330</div></div><div class="info-item"><div class="i-label">Grid N range</div><div class="i-val" id="sheet-info-gNmin">418</div>–<div class="i-val" id="sheet-info-gNmax">790</div></div><div class="info-item"><div class="i-label">Lat range</div><div class="i-val" id="sheet-info-latmin">—</div>–<div class="i-val" id="sheet-info-latmax">—</div></div><div class="info-item"><div class="i-label">Lon range</div><div class="i-val" id="sheet-info-lonmin">—</div>–<div class="i-val" id="sheet-info-lonmax">—</div></div><div class="info-item" style="grid-column:1/-1"><div class="i-label">Calibration</div><div class="i-val accent" id="sheet-info-anchor">Anchor: 201515 ↔ 02°14'49.319"S / 30°10'50.464"E · error &lt; 0.03 m</div></div></div></div>
+    </div>
+    <div class="tab-content" id="tab-c2g">
+      <div class="section-label">Input Mode</div><div class="mode-toggle"><button class="mode-btn active" id="mode-dec" onclick="setMode('dec')">Decimal °</button><button class="mode-btn" id="mode-dms" onclick="setMode('dms')">DMS</button></div>
+      <div id="dec-inputs"><div class="section-label">Input · Decimal Degrees</div><div class="input-group"><div class="field"><label>Latitude (°S, positive value)</label><input type="number" id="dec-lat" step="0.00001" placeholder="e.g. 1.523144"/></div><div class="field"><label>Longitude (°E)</label><input type="number" id="dec-lon" step="0.00001" placeholder="e.g. 30.414050"/></div></div><div class="section-label" style="font-size:9px;color:var(--muted);margin-bottom:18px">Enter latitude as positive South value · e.g. 1.523144 = 01°31'23.3"S</div></div>
+      <div id="dms-inputs" style="display:none"><div class="section-label">Input · Latitude (S)</div><div class="dms-fields" style="max-width:420px;margin-bottom:16px"><div class="dms-row field"><label>Degrees</label><input type="number" id="dms-lat-d" placeholder="01" min="0" max="89"/></div><div class="dms-row field"><label>Minutes</label><input type="number" id="dms-lat-m" placeholder="31" min="0" max="59"/></div><div class="dms-row field"><label>Seconds</label><input type="number" id="dms-lat-s" placeholder="23.320" step="0.001"/></div></div><div class="section-label">Input · Longitude (E)</div><div class="dms-fields" style="max-width:420px;margin-bottom:16px"><div class="dms-row field"><label>Degrees</label><input type="number" id="dms-lon-d" placeholder="30" min="0" max="179"/></div><div class="dms-row field"><label>Minutes</label><input type="number" id="dms-lon-m" placeholder="24" min="0" max="59"/></div><div class="dms-row field"><label>Seconds</label><input type="number" id="dms-lon-s" placeholder="50.580" step="0.001"/></div></div></div>
+      <div class="btn-row"><button class="convert-btn" onclick="convertGeo()">▶ CONVERT</button><button class="show-map-btn" id="c2g-map-btn" onclick="goToMap()">⊕ SHOW ON MAP</button></div>
+      <div class="err-msg" id="c2g-err"></div>
+      <div class="result-card" id="c2g-result"><div class="result-header"><span>OUTPUT · 6-FIGURE GRID REFERENCE</span><button class="copy-btn" id="c2g-copy" onclick="copyResult('c2g')">⧉ COPY</button></div><div class="result-precision" id="c2g-prec"></div><div class="result-body"><div class="result-grid"><div class="result-item gridref"><div class="r-label">6-Figure Grid Reference</div><div class="r-value" id="out-gridref">——————</div></div><div class="result-item secondary"><div class="r-label">TM Easting (m)</div><div class="r-value" id="out-tm-e">—</div></div><div class="result-item secondary"><div class="r-label">TM Northing (m)</div><div class="r-value" id="out-tm-n">—</div></div><div class="result-item secondary"><div class="r-label">Raw gE</div><div class="r-value" id="out-ge-raw">—</div></div><div class="result-item secondary"><div class="r-label">Raw gN</div><div class="r-value" id="out-gn-raw">—</div></div></div></div></div>
+      <button class="steps-toggle" id="c2g-steps-btn" onclick="toggleSteps('c2g')" style="display:none">CALCULATION STEPS</button>
+      <div class="steps-box" id="c2g-steps"></div>
+    </div>
+    <div class="tab-content" id="tab-map"><div class="map-bar"><span class="map-bar-title">⊕ Grid Converter Map</span><span class="map-bar-coords" id="map-cursor-coords">Hover map · coordinates &amp; grid ref displayed here</span><div class="map-bar-btns"><button class="map-icon-btn active-layer" id="btn-layer-osm" onclick="setLayer('osm')">Street</button><button class="map-icon-btn" id="btn-layer-sat" onclick="setLayer('sat')">Satellite</button><button class="map-icon-btn" id="btn-layer-topo" onclick="setLayer('topo')">Topo</button><button class="map-icon-btn" onclick="fitSheet()">⊡ Sheet</button></div><button class="map-icon-btn map-locate-btn" id="btn-locate" type="button" onclick="ensureUserLocation({quiet:false,centerOnFound:true,zoom:15})">⊙ Locate me</button><button class="map-icon-btn map-ruler-btn" id="btn-ruler" type="button" onclick="toggleRuler()">📏 Ruler</button><button class="map-icon-btn map-fullscreen-btn" id="btn-fullscreen" type="button" onclick="toggleFullscreen()">⛶ Fullscreen</button></div><div class="map-hint"><strong>Four sheets loaded.</strong>Gako uses the original GPS anchor, while Gabiro, Mihindi, and Nyagatare use the new reference points you provided. Left-click a point to name the area; its grid and geo details remain visible with the label, and the distance from your live location icon auto-updates once permissions are granted.</div><div id="ruler-output" class="map-ruler-output">Ruler off · click the ruler button to start measuring.</div><div id="pin-measure-output" class="map-ruler-output">Pin measurement inactive · double-click a pin to start.</div><div id="tactical-map"></div><div class="map-info-bar" id="map-info-bar"><div class="mib-item"><div class="mib-label">Grid Ref</div><div class="mib-val" id="mib-grid">—</div></div><div class="mib-item"><div class="mib-label">Latitude</div><div class="mib-val" id="mib-lat">—</div></div><div class="mib-item"><div class="mib-label">Longitude</div><div class="mib-val" id="mib-lon">—</div></div><div class="mib-item"><div class="mib-label">TM Easting</div><div class="mib-val secondary" id="mib-tme">—</div></div><div class="mib-item"><div class="mib-label">TM Northing</div><div class="mib-val secondary" id="mib-tmn">—</div></div><div class="mib-item"><div class="mib-label">Location Name</div><div class="mib-val" id="mib-name">—</div></div><div class="mib-item"><div class="mib-label">Distance</div><div class="mib-val secondary" id="mib-distance">—</div></div></div><div class="history-panel"><div class="history-header"><span class="history-title">📍 Pinned Locations</span><div class="history-actions"><button class="history-route" onclick="createRoute()">🛣 Create Route</button><button class="history-report" onclick="generateReport()">📄 Generate Report</button><button class="history-route-toggle" id="btn-route-toggle" onclick="toggleRoutesVisibility()">Hide Routes</button><button class="history-clear" onclick="clearHistory()">✕ CLEAR ALL</button></div></div><div class="history-list" id="history-list"><div class="no-pins">No locations pinned yet — convert a grid ref, click on the sheet, then use the route/report buttons.</div></div></div></div>
+  </div>
+</div>
+<footer>ASRAT GROUP GAKO<br>Copyright© 2026<br>All rights reserved.</footer>
+
+<script>
+// Password (exact match, case-insensitive, spaces trimmed)
+const CORRECT_PASSWORD = "kwizera2026";
+
+// DOM elements
+const overlay = document.getElementById('login-overlay');
+const passwordInput = document.getElementById('login-password');
+const loginMessage = document.getElementById('login-message');
+const loginBtn = document.getElementById('login-submit');
+
+function unlockApplication() {
+  // Remove overlay completely
+  overlay.classList.add('hidden');
+  overlay.style.display = 'none';
+  document.body.classList.remove('locked');
+  document.body.style.overflow = '';
+  // small visual feedback
+  loginMessage.textContent = '✅ Access granted';
+  loginMessage.style.color = '#39ff6a';
+  setTimeout(() => {
+    loginMessage.textContent = '';
+    loginMessage.style.color = '';
+  }, 1200);
+  // focus grid input after unlock
+  setTimeout(() => {
+    const gridInput = document.getElementById('grid-input');
+    if(gridInput) gridInput.focus();
+  }, 200);
+}
+
+function attemptLogin() {
+  const entered = passwordInput.value.trim();
+  // strict match (case-insensitive)
+  if (entered.toLowerCase() === CORRECT_PASSWORD.toLowerCase()) {
+    unlockApplication();
+  } else {
+    loginMessage.textContent = 'Invalid password';
+    passwordInput.value = '';
+    passwordInput.focus();
+  }
+}
+
+// Attach event listeners
+loginBtn.addEventListener('click', attemptLogin);
+passwordInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') attemptLogin();
+});
+
+// Ensure body stays locked until proper unlock
+document.body.classList.add('locked');
+
+// =====================================================================
+// MULTI-SHEET CONFIGURATION
+// These sheets share the same TM projection (CM=30°E, WGS84, k0=0.9996).
+// Grid references are derived from the printed map meter ranges.
+// =====================================================================
+const WGS84_A  = 6378137.0;
+const WGS84_E  = 0.0818191908426215;
+const WGS84_E2 = WGS84_E * WGS84_E;
+const TM_K0 = 0.9996;
+const TM_CM = 30.0;
+
+function tmBoundsToMapBounds(eMin,nMin,eMax,nMax){
+  const sw = tmStd_toGeo(eMin,nMin);
+  const ne = tmStd_toGeo(eMax,nMax);
+  return [[sw.latDeg, sw.lonDeg], [ne.latDeg, ne.lonDeg]];
+}
+
+// Sheet definitions
+const SHEETS = {
+  gako: {
+    id: 'gako', name: 'GAKO',
+    desc: 'Rwanda TLM 50K · Kigali / Rwamagana · Ed.2',
+    anchor: 'Anchor: 201515 ↔ 02°14\'49.319"S / 30°10\'50.464"E · error < 0.03 m',
+    anchorLat: -(2+14/60+49.319/3600), anchorLon: 30+10/60+50.464/3600,
+    anchorGrid: '201515',
+    baseE: 499990.3318, baseN: 9700132.8125,
+    tmE_min: null, tmE_max: null,
+    tmN_min: null, tmN_max: null,
+    gE_min: 0, gE_max: 330,
+    gN_min: 418, gN_max: 790,
+    mapBounds: [[-2.333,30.000],[-2.000,30.333]],
+    latS_min: 2.000, latS_max: 2.333,
+    lonMin: 30.000, lonMax: 30.333,
+    center: [-2.167, 30.167], zoom: 11,
+  },
+  mihindi: {
+    id: 'mihindi', name: 'MIHINDI',
+    desc: 'Rwanda TLM 50K · Mihindi Sheet',
+    anchor: 'Reference: Senene · supplied GR 288612; the stated coordinates plot near GR 612283',
+    anchorLat: -(1+33/60+12.24/3600), anchorLon: 30+32/60+59.62/3600,
+    anchorGrid: '288612',
+    baseE: 500000, baseN: 9800000,
+    tmE_min: 555000, tmE_max: 582000,
+    tmN_min: 9803000, tmN_max: 9832000,
+    gE_min: 550, gE_max: 829,
+    gN_min: 30, gN_max: 329,
+    mapBounds: tmBoundsToMapBounds(555000,9803000,582000,9832000),
+    center: [-1.63, 30.54], zoom: 11,
+  },
+  gabiro: {
+    id: 'gabiro', name: 'GABIRO',
+    desc: 'Rwanda TLM 50K · Gabiro Sheet',
+    anchor: 'Reference: Nyarugumba Antena · GR 461317 ↔ 01°31\'23.32"S / 30°24\'50.58"E',
+    anchorLat: -(1+31/60+23.32/3600), anchorLon: 30+24/60+50.58/3600,
+    anchorGrid: '461317',
+    baseE: 500000, baseN: 9800000,
+    tmE_min: 528000, tmE_max: 555000,
+    tmN_min: 9803000, tmN_max: 9832000,
+    gE_min: 280, gE_max: 559,
+    gN_min: 30, gN_max: 329,
+    mapBounds: tmBoundsToMapBounds(528000,9803000,555000,9832000),
+    center: [-1.63, 30.41], zoom: 11,
+  },
+  nyagatare: {
+    id: 'nyagatare', name: 'NYAGATARE',
+    desc: 'Rwanda TLM 50K · Nyagatare Sheet',
+    anchor: 'Reference: Pavilion · GR 458331 ↔ 01°30\'39.27"S / 30°24\'43.10"E',
+    anchorLat: -(1+30/60+39.27/3600), anchorLon: 30+24/60+43.10/3600,
+    anchorGrid: '458331',
+    baseE: 500000, baseN: 9800000,
+    tmE_min: 528000, tmE_max: 555000,
+    tmN_min: 9832000, tmN_max: 9861000,
+    gE_min: 280, gE_max: 559,
+    gN_min: 320, gN_max: 619,
+    mapBounds: tmBoundsToMapBounds(528000,9832000,555000,9861000),
+    center: [-1.37, 30.41], zoom: 11,
+  },
+};
+
+Object.values(SHEETS).forEach(sheet => {
+  const sw = sheet.mapBounds[0];
+  const ne = sheet.mapBounds[1];
+  sheet.latS_min = Math.abs(ne[0]);
+  sheet.latS_max = Math.abs(sw[0]);
+  sheet.lonMin = sw[1];
+  sheet.lonMax = ne[1];
+});
+
+let activeSheet = SHEETS.gako;
+
+function selectSheet(id) {
+  if (!SHEETS[id]) return;
+  activeSheet = SHEETS[id];
+  // Update selector buttons
+  document.querySelectorAll('.sheet-btn').forEach(b => b.classList.remove('active-sheet'));
+  document.getElementById(`sbtn-${id}`)?.classList.add('active-sheet');
+  // Update header note
+  document.getElementById('hdr-sheet-name').textContent = activeSheet.name;
+  document.getElementById('hdr-anchor-note').textContent = activeSheet.anchor;
+  // Update sheet info panel
+  document.getElementById('sheet-info-name').textContent = activeSheet.name;
+  const n2=document.getElementById('sheet-info-name2');if(n2)n2.textContent=activeSheet.name;
+  document.getElementById('sheet-info-desc').textContent = activeSheet.desc;
+  document.getElementById('sheet-info-baseE').textContent = `${activeSheet.baseE} m`;
+  document.getElementById('sheet-info-baseN').textContent = `${activeSheet.baseN} m`;
+  document.getElementById('sheet-info-tmEmin').textContent = activeSheet.tmE_min===null?'—':`${activeSheet.tmE_min} m`;
+  document.getElementById('sheet-info-tmEmax').textContent = activeSheet.tmE_max===null?'—':`${activeSheet.tmE_max} m`;
+  document.getElementById('sheet-info-tmNmin').textContent = activeSheet.tmN_min===null?'—':`${activeSheet.tmN_min} m`;
+  document.getElementById('sheet-info-tmNmax').textContent = activeSheet.tmN_max===null?'—':`${activeSheet.tmN_max} m`;
+  document.getElementById('sheet-info-gEmin').textContent = activeSheet.gE_min;
+  document.getElementById('sheet-info-gEmax').textContent = activeSheet.gE_max;
+  document.getElementById('sheet-info-gNmin').textContent = activeSheet.gN_min;
+  document.getElementById('sheet-info-gNmax').textContent = activeSheet.gN_max;
+  document.getElementById('sheet-info-latmin').textContent = activeSheet.latS_min.toFixed(3)+'°S';
+  document.getElementById('sheet-info-latmax').textContent = activeSheet.latS_max.toFixed(3)+'°S';
+  document.getElementById('sheet-info-lonmin').textContent = activeSheet.lonMin.toFixed(3)+'°E';
+  document.getElementById('sheet-info-lonmax').textContent = activeSheet.lonMax.toFixed(3)+'°E';
+  document.getElementById('sheet-info-anchor').textContent = activeSheet.anchor;
+  // Clear previous results
+  ['g2c-result','g2c-steps'].forEach(id2=>document.getElementById(id2)?.classList.remove('show'));
+  ['c2g-result','c2g-steps'].forEach(id2=>document.getElementById(id2)?.classList.remove('show'));
+  document.getElementById('g2c-steps-btn').style.display='none';
+  document.getElementById('c2g-steps-btn').style.display='none';
+  document.getElementById('g2c-err').classList.remove('show');
+  document.getElementById('c2g-err').classList.remove('show');
+  // Update map if open
+  if (mapReady) {
+    SHEET_BOUNDS_MAP.length = 0;
+    SHEET_BOUNDS_MAP.push(...activeSheet.mapBounds);
+    if (sheetRect) { map.removeLayer(sheetRect); }
+    sheetRect = L.rectangle(activeSheet.mapBounds,{
+      color:'#39ff6a',weight:1.5,opacity:.7,
+      fillColor:'#39ff6a',fillOpacity:.03,dashArray:'6 4'
+    }).addTo(map);
+    map.fitBounds(activeSheet.mapBounds,{padding:[20,20]});
+  }
+}
+
+// Mutable sheet bounds reference (updated when sheet changes)
+let SHEET_BOUNDS_MAP = [...SHEETS.gako.mapBounds];
+let sheetRect = null;
+
+let map, mapReady=false, layers={}, pins=[], activePin=-1, lastResult=null, userLatLng=null, userMarker=null, geoWatchId=null, rulerMode=false, rulerLine=null, rulerTooltip=null, pointerCircle=null, routes=[], measureFromPin=false, originPin=null, measureLine=null, measureTooltip=null, pinCounter=0, routesVisible=true;
+const MINUTES_PER_KM_DAY = 20, MINUTES_PER_KM_NIGHT = 6.6666667;
+
+function geoToTM_std(latDeg, lonDeg) { const e2=WGS84_E2,e4=e2*e2,e6=e4*e2,ep2=e2/(1-e2),lat=latDeg*Math.PI/180,lon=lonDeg*Math.PI/180,cm=TM_CM*Math.PI/180,sinL=Math.sin(lat),cosL=Math.cos(lat),tanL=Math.tan(lat),N=WGS84_A/Math.sqrt(1-e2*sinL*sinL),T=tanL*tanL,C=ep2*cosL*cosL,A=cosL*(lon-cm),M=WGS84_A*((1-e2/4-3*e4/64-5*e6/256)*lat-(3*e2/8+3*e4/32+45*e6/1024)*Math.sin(2*lat)+(15*e4/256+45*e6/1024)*Math.sin(4*lat)-(35*e6/3072)*Math.sin(6*lat)),x=TM_K0*N*(A+(1-T+C)*A*A*A/6+(5-18*T+T*T+72*C-58*ep2)*A*A*A*A*A/120)+500000,y=TM_K0*(M+N*tanL*(A*A/2+(5-T+9*C+4*C*C)*A*A*A*A/24+(61-58*T+T*T+600*C-330*ep2)*A*A*A*A*A*A/720)); return { stdE:x, stdN: latDeg<0? y+10000000: y }; }
+function tmStd_toGeo(stdE,stdN) { const e2=WGS84_E2,e4=e2*e2,e6=e4*e2,ep2=e2/(1-e2),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2)),x=stdE-500000,y=stdN-10000000,M=y/TM_K0,mu=M/(WGS84_A*(1-e2/4-3*e4/64-5*e6/256)),phi1=mu+(3*e1/2-27*e1*e1*e1/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1*e1*e1*e1/32)*Math.sin(4*mu)+(151*e1*e1*e1/96)*Math.sin(6*mu)+(1097*e1*e1*e1*e1/512)*Math.sin(8*mu),sinP=Math.sin(phi1),cosP=Math.cos(phi1),tanP=Math.tan(phi1),N1=WGS84_A/Math.sqrt(1-e2*sinP*sinP),T1=tanP*tanP,C1=ep2*cosP*cosP,R1=WGS84_A*(1-e2)/Math.pow(1-e2*sinP*sinP,1.5),D=x/(N1*TM_K0),lat=phi1-(N1*tanP/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*D*D*D*D/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D*D*D*D*D*D/720),lon=TM_CM+(180/Math.PI)*((D-(1+2*T1+C1)*D*D*D/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D*D*D*D*D/120)/cosP); return { latDeg:lat*180/Math.PI, lonDeg:lon }; }
+function gridToStdTM(gE,gN,sheet=activeSheet){return{stdE:sheet.baseE+gE*100,stdN:sheet.baseN+gN*100};}
+function stdTMtoGrid(stdE,stdN,sheet=activeSheet){return{gE:(stdE-sheet.baseE)/100,gN:(stdN-sheet.baseN)/100};}
+function sheetContainsGrid(sheet,gE,gN){return gE>=sheet.gE_min&&gE<=sheet.gE_max&&gN>=sheet.gN_min&&gN<=sheet.gN_max;}
+function sheetContainsGeo(sheet,latS,lonE){return latS>=sheet.latS_min&&latS<=sheet.latS_max&&lonE>=sheet.lonMin&&lonE<=sheet.lonMax;}
+function findSheetForGrid(gE,gN){
+  if(sheetContainsGrid(activeSheet,gE,gN)) return activeSheet;
+  return Object.values(SHEETS).find(sheet=>sheet.id!==activeSheet.id&&sheetContainsGrid(sheet,gE,gN))||null;
+}
+function findSheetForGeo(latS,lonE){
+  if(sheetContainsGeo(activeSheet,latS,lonE)) return activeSheet;
+  return Object.values(SHEETS).find(sheet=>sheet.id!==activeSheet.id&&sheetContainsGeo(sheet,latS,lonE))||null;
+}
+function validateGrid(gE,gN){if(gE<activeSheet.gE_min||gE>activeSheet.gE_max)throw new Error(`Easting ${gE} outside ${activeSheet.name} sheet (${activeSheet.gE_min}–${activeSheet.gE_max})`);if(gN<activeSheet.gN_min||gN>activeSheet.gN_max)throw new Error(`Northing ${gN} outside ${activeSheet.name} sheet (${activeSheet.gN_min}–${activeSheet.gN_max})`);}
+function validateGeo(latS,lonE){if(latS<activeSheet.latS_min||latS>activeSheet.latS_max)throw new Error(`Latitude ${latS.toFixed(5)}°S outside ${activeSheet.name} sheet`);if(lonE<activeSheet.lonMin||lonE>activeSheet.lonMax)throw new Error(`Longitude ${lonE.toFixed(5)}°E outside ${activeSheet.name} sheet`);}function dms2dec(d,m,s){return d+m/60+s/3600;}
+function dec2dms(dec){dec=Math.abs(dec);const d=Math.floor(dec),mFull=(dec-d)*60,m=Math.floor(mFull),s=(mFull-m)*60;return{d,m,s};}
+function fmtDMS(d,m,s,hemi,decimals=3){const ss=s.toFixed(decimals);return `${String(d).padStart(2,'0')}°${String(m).padStart(2,'0')}'${ss.padStart(decimals+3,'0')}"${hemi}`;}
+function doGridToGeo(gridStr){if(!/^\d{6}$/.test(gridStr))throw new Error('Must be exactly 6 digits');const gE=parseInt(gridStr.slice(0,3),10),gN=parseInt(gridStr.slice(3,6),10);validateGrid(gE,gN);const{stdE,stdN}=gridToStdTM(gE,gN),{latDeg,lonDeg}=tmStd_toGeo(stdE,stdN),latS=-latDeg,latDMS=dec2dms(latS),lonDMS=dec2dms(lonDeg);return{latS,lonDeg,latDMS,lonDMS,gE,gN,stdE,stdN,gridRef:gridStr};}
+function doGeoToGrid(latS,lonE){validateGeo(latS,lonE);const{stdE,stdN}=geoToTM_std(-latS,lonE),{gE:gE_raw,gN:gN_raw}=stdTMtoGrid(stdE,stdN),gE=Math.round(gE_raw),gN=Math.round(gN_raw);validateGrid(gE,gN);const gridRef=String(gE).padStart(3,'0')+String(gN).padStart(3,'0'),latDMS=dec2dms(latS),lonDMS=dec2dms(lonE);return{gridRef,gE,gN,gE_raw,gN_raw,stdE,stdN,latS,lonE,latDMS,lonDMS};}
+function initMap(){if(mapReady)return;mapReady=true;map=L.map('tactical-map',{center:activeSheet.center,zoom:activeSheet.zoom});layers.osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19});layers.sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19});layers.topo=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'© OpenTopoMap',maxZoom:17});layers.osm.addTo(map);
+// Draw all sheet outlines in dim color
+Object.values(SHEETS).forEach(s=>{if(s.id!==activeSheet.id){L.rectangle(s.mapBounds,{color:'#2a4a30',weight:1,opacity:.5,fillOpacity:0,dashArray:'4 6'}).addTo(map).bindTooltip(`<span style="font-family:monospace;font-size:10px;color:#3a5c40">${s.name}</span>`,{direction:'center'});}});
+// Draw active sheet in bright color
+sheetRect=L.rectangle(activeSheet.mapBounds,{color:'#39ff6a',weight:1.5,opacity:.7,fillColor:'#39ff6a',fillOpacity:.03,dashArray:'6 4'}).addTo(map).bindTooltip(`<span style="font-family:monospace;font-size:11px">${activeSheet.name} SHEET</span>`,{direction:'center'});
+// Sheet reference markers
+Object.values(SHEETS).forEach(s=>{L.marker([s.anchorLat,s.anchorLon],{icon:L.divIcon({className:'',html:'<div class="tac-marker tac-cal"><div class="tac-ring"></div><div class="tac-dot"></div></div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(map).bindPopup(`<div style="font-family:monospace;font-size:11px"><b>◈ ${s.name} REFERENCE</b><br>${s.anchor}<br><span style="color:#888">TM window ${s.tmE_min}-${s.tmE_max}E / ${s.tmN_min}-${s.tmN_max}N</span></div>`);});
+map.on('mousemove',e=>{const latS=-e.latlng.lat,lonE=e.latlng.lng;let txt=`${latS.toFixed(5)}°S  ${lonE.toFixed(5)}°E`;try{const r=doGeoToGrid(latS,lonE);txt+=`  ·  GR ${r.gridRef}  ·  TM ${Math.round(r.stdE)}E ${Math.round(r.stdN)}N  [${activeSheet.name}]`;}catch{// check if it falls in any other sheet
+let found=false;Object.values(SHEETS).forEach(s=>{if(s.id!==activeSheet.id&&latS>=s.latS_min&&latS<=s.latS_max&&lonE>=s.lonMin&&lonE<=s.lonMax){txt+=`  [${s.name} sheet]`;found=true;}});if(!found)txt+='  [outside sheets]';}document.getElementById('map-cursor-coords').textContent=txt;});
+map.on('click',e=>{const latS=-e.latlng.lat,lonE=e.latlng.lng;try{const r=doGeoToGrid(latS,lonE);const label=prompt('Name this area (optional)','');if(label===null)return;addPin({gridRef:r.gridRef,latS,lonE,latDMSstr:fmtDMS(r.latDMS.d,r.latDMS.m,r.latDMS.s,'S'),lonDMSstr:fmtDMS(r.lonDMS.d,r.lonDMS.m,r.lonDMS.s,'E'),stdE:r.stdE,stdN:r.stdN,src:'click',name:label.trim()||'Unnamed area',sheet:activeSheet.name});}catch{}});ensureUserLocation({quiet:true});}
+function addPin(obj){pinCounter+=1;obj.name=obj.name||`Point ${pinCounter}`;obj.id=`pin-${pinCounter}-${Date.now().toString(36)}`;obj.lat=-obj.latS;obj.lon=obj.lonE;obj.sheet=obj.sheet||activeSheet.name;const m=L.marker([obj.lat,obj.lon],{icon:L.divIcon({className:'',html:'<div class="tac-marker"><div class="tac-ring"></div><div class="tac-dot"></div></div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(map);m.bindPopup(`<div style="font-family:monospace;font-size:11px"><b>${obj.gridRef}</b> <span style="color:#5a7a5a;font-size:9px">[${obj.sheet}]</span><br>${obj.name?`<span style="color:#39ff6a">${escapeHtml(obj.name)}</span><br>`:''}${obj.latDMSstr}<br>${obj.lonDMSstr}<div class="popup-actions"><button onclick="editPinName('${obj.id}')">Edit Name</button><button class="delete" onclick="deletePinById('${obj.id}')">Delete</button></div></div>`);obj._m=m;pins.push(obj);renderHistory();updateInfoBar(obj);map.setView([obj.lat,obj.lon],Math.max(map.getZoom(),13));}
+function editPinName(id){const pin=pins.find(p=>p.id===id);if(!pin)return;const name=prompt('Enter a name for this pin',pin.name);if(name!==null){pin.name=name.trim()||pin.name;if(pin._m&&pin._m.getPopup())pin._m.setPopupContent(`<div style="font-family:monospace;font-size:11px"><b>${pin.gridRef}</b><br>${pin.name?`<span style="color:#39ff6a">${escapeHtml(pin.name)}</span><br>`:''}${pin.latDMSstr}<br>${pin.lonDMSstr}<div class="popup-actions"><button onclick="editPinName('${pin.id}')">Edit Name</button><button class="delete" onclick="deletePinById('${pin.id}')">Delete</button></div></div>`);renderHistory();}}
+function deletePinById(id){const idx=pins.findIndex(p=>p.id===id);if(idx>=0){if(pins[idx]._m)map.removeLayer(pins[idx]._m);pins.splice(idx,1);renderHistory();if(!pins.length)document.getElementById('map-info-bar').style.display='none';}}
+function updateInfoBar(o){document.getElementById('map-info-bar').style.display='flex';document.getElementById('mib-grid').textContent=o.gridRef;document.getElementById('mib-lat').textContent=o.latDMSstr;document.getElementById('mib-lon').textContent=o.lonDMSstr;document.getElementById('mib-tme').textContent=`${Math.round(o.stdE)} m`;document.getElementById('mib-tmn').textContent=`${Math.round(o.stdN)} m`;document.getElementById('mib-name').textContent=o.name||'Unnamed area';if(userLatLng){const km=distanceBetween(userLatLng.lat,userLatLng.lng,o.lat,o.lon);o.distanceToUser=formatDistance(km);document.getElementById('mib-distance').textContent=o.distanceToUser;}else{document.getElementById('mib-distance').textContent='—';}}
+function renderHistory(){const list=document.getElementById('history-list');if(!pins.length){list.innerHTML='<div class="no-pins">No locations pinned yet — convert a grid ref, click on the sheet, then use the route/report buttons.</div>';return;}list.innerHTML=pins.map((p,i)=>`<div class="history-item${i===activePin?' active-pin':''}" onclick="jumpToPin(${i})"><span class="hi-num">${i+1}</span><label class="history-checkbox" onclick="event.stopPropagation()"><input type="checkbox" ${p.forRoute?'checked':''} onchange="togglePinForRoute('${p.id}', this.checked)"><span>Route</span></label><span class="hi-grid">${p.gridRef}</span><span class="hi-src">${p.sheet||activeSheet.name}</span><span class="hi-name">${escapeHtml(p.name)}</span><span class="hi-dms">${p.latDMSstr} · ${p.lonDMSstr}</span>${p.prevDistance?`<span class="hi-distance delta">Δ ${p.prevDistance}</span>`:''}${p.distanceToUser?`<span class="hi-distance">You: ${p.distanceToUser}</span>`:''}<button class="hi-del" onclick="event.stopPropagation();removePin(${i})" title="Remove">×</button></div>`).join('');}
+function togglePinForRoute(id,checked){const pin=pins.find(p=>p.id===id);if(pin)pin.forRoute=checked;}
+function createRoute(){const selected=pins.filter(p=>p.forRoute);if(selected.length<2){alert('Select at least two pins to build a route.');return;}const name=prompt('Route name',`Route ${routes.length+1}`);if(!name)return;const latlngs=selected.map(p=>L.latLng(p.lat,p.lon));let totalMeters=0;for(let i=1;i<latlngs.length;i++)totalMeters+=map.distance(latlngs[i-1],latlngs[i]);const totalKm=totalMeters/1000;const routeLayer=L.polyline(latlngs,{color:'#ff9d1a',weight:4,dashArray:'8 4',opacity:.9}).addTo(map);if(!routesVisible)map.removeLayer(routeLayer);routes.push({id:`route-${Date.now()}`,name,points:selected,totalDistance:totalKm.toFixed(2),totalKm,estimatedDayMinutes:totalKm*MINUTES_PER_KM_DAY,estimatedNightMinutes:totalKm*MINUTES_PER_KM_NIGHT,layer:routeLayer});selected.forEach(p=>p.forRoute=false);renderHistory();}
+function toggleRoutesVisibility(){if(!routes.length)return;routesVisible=!routesVisible;document.getElementById('btn-route-toggle').textContent=routesVisible?'Hide Routes':'Show Routes';routes.forEach(r=>{if(r.layer){if(routesVisible)r.layer.addTo(map);else if(map.hasLayer(r.layer))map.removeLayer(r.layer);}});}
+function generateReport() {
+  if (!pins.length) {
+    alert('No pins available for reporting.');
+    return;
+  }
+  const pinHeader = ['Name','Grid Ref','Lat (DMS)','Lon (DMS)','Latitude','Longitude'];
+  const pinRows = pins.map(pin => [
+    escapeHtml(pin.name),
+    escapeHtml(pin.gridRef),
+    escapeHtml(pin.latDMSstr),
+    escapeHtml(pin.lonDMSstr),
+    `${pin.lat.toFixed(6)}deg`,
+    `${pin.lon.toFixed(6)}deg`
+  ]);
+  const csvRows = [[...pinHeader], ...pinRows];
+  let routeSectionHtml = '';
+  if (routes.length) {
+    csvRows.push([]);
+    csvRows.push(['[ROUTES]']);
+    const routeCsvHeader = ['Route Name','Distance (km)','Day Time','Night Time','Points'];
+    csvRows.push(routeCsvHeader);
+    const maxPins = Math.max(...routes.map(r => r.points.length));
+    const routeTableHeader = ['S/N', ...Array.from({length: maxPins}, (_, idx) => `Pin ${idx + 1}`), 'Total'];
+    routes.forEach(route => {
+      const dayTime = formatMinutes(route.estimatedDayMinutes);
+      const nightTime = formatMinutes(route.estimatedNightMinutes);
+      csvRows.push([
+        escapeHtml(route.name),
+        route.totalDistance,
+        dayTime,
+        nightTime,
+        escapeHtml(route.points.map(p => p.name).join(' -> '))
+      ]);
+      for (let i = 1; i < route.points.length; i++) {
+        const from = route.points[i - 1];
+        const to = route.points[i];
+        const distance = distanceBetween(from.lat, from.lon, to.lat, to.lon);
+        const dayMinutes = distance * MINUTES_PER_KM_DAY;
+        const nightMinutes = distance * MINUTES_PER_KM_NIGHT;
+        csvRows.push([
+          'Segment',
+          `${from.name} -> ${to.name}`,
+          distance.toFixed(2),
+          formatMinutes(dayMinutes),
+          formatMinutes(nightMinutes)
+        ]);
+      }
+    });
+    const routeRows = routes.map((route, index) => {
+      const pinCells = [];
+      for (let pi = 0; pi < maxPins; pi++) {
+        const pin = route.points[pi];
+        if (!pin) {
+          pinCells.push(`<td class='route-pin-cell empty'>&mdash;</td>`);
+          continue;
+        }
+        const pinInfo = `
+          <strong>${escapeHtml(pin.name)}</strong><br>
+          GR ${pin.gridRef}<br>
+          ${pin.latDMSstr}<br>
+          ${pin.lonDMSstr}<br>
+          ${pin.lat.toFixed(6)}°, ${pin.lon.toFixed(6)}°
+        `;
+        pinCells.push(`<td class='route-pin-cell'>${pinInfo}</td>`);
+      }
+      const dayTime = formatMinutes(route.estimatedDayMinutes);
+      const nightTime = formatMinutes(route.estimatedNightMinutes);
+      const totalCell = `
+        <strong>${route.totalDistance} km</strong><br>
+        Day ${dayTime}<br>
+        Night ${nightTime}
+      `;
+      return `<tr><td>${index + 1}</td>${pinCells.join('')}<td class='route-total'>${totalCell}</td></tr>`;
+    }).join('');
+    const headerCells = routeTableHeader.map(cell => `<th>${cell}</th>`).join('');
+    routeSectionHtml = `
+      <section class='route-section'>
+        <button id='route-toggle-btn' class='route-toggle'>Hide Routes</button>
+        <div id='route-table-wrapper'>
+          <table class='route-table'>
+            <thead><tr>${headerCells}</tr></thead>
+            <tbody>${routeRows}</tbody>
+          </table>
+        </div>
+      </section>`;
+  }
+  const csvUrl = buildReportCSV(csvRows);
+  const tableRows = pinRows.map(row => `
+    <tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('');
+  const tableHtml = `
+    <table class='report-table'>
+      <thead>
+        <tr>${pinHeader.map(h => `<th>${h}</th>`).join('')}</tr>
+      </thead>
+      <tbody>${tableRows}</tbody>
+    </table>`;
+  const reportWindow = window.open('', '_blank');
+  if (!reportWindow) {
+    URL.revokeObjectURL(csvUrl);
+    alert('Unable to open report window.');
+    return;
+  }
+  reportWindow.document.write(`
+    <!doctype html>
+    <html>
+      <head>
+        <title>Pin Report</title>
+        <style>
+          body{background:#0a0c0a;color:#c8e8c8;font-family:'Rajdhani',sans-serif;padding:28px;}
+          h1{font-family:'Share Tech Mono',monospace;text-transform:uppercase;letter-spacing:1.5px;color:#39ff6a;margin-bottom:8px;}
+          .report-table{width:100%;border-collapse:collapse;margin-top:20px;}
+          .report-table th,.report-table td{border:1px solid rgba(255,255,255,.15);padding:8px;font-size:12px;text-align:left;}
+          .report-table th{background:rgba(57,255,106,.15);color:#fff;}
+          .report-download{display:inline-flex;align-items:center;gap:6px;margin-top:16px;padding:8px 14px;border:1px solid #39ff6a;color:#39ff6a;text-decoration:none;letter-spacing:1px;}
+          .route-section{margin-top:32px;}
+          .route-toggle{border:1px solid rgba(255,255,255,.25);background:none;color:#c8e8c8;font-family:'Rajdhani',sans-serif;padding:6px 14px;cursor:pointer;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;}
+          .route-section{margin-top:32px;}
+          .route-table{width:100%;border-collapse:collapse;margin-top:8px;}
+          .route-table th,.route-table td{border:1px solid rgba(255,255,255,.15);padding:10px;font-size:12px;vertical-align:top;text-align:left;}
+          .route-table th{background:rgba(57,255,106,.15);color:#fff;}
+          .route-pin-cell{max-width:220px;font-size:12px;line-height:1.3;}
+          .route-pin-cell.empty{color:rgba(255,255,255,.4);text-align:center;}
+          .route-total{white-space:pre-line;font-weight:500;}
+          #route-table-wrapper{overflow:auto;max-height:320px;}
+        </style>
+      </head>
+      <body>
+        <h1>Pin Report</h1>
+        <a class='report-download' href='${csvUrl}' download='pin-report.xlsx'>?? Download Excel</a>
+        ${tableHtml}
+        ${routeSectionHtml}
+        <script>
+          (function(){
+            const btn=document.getElementById('route-toggle-btn');
+            const wrapper=document.getElementById('route-table-wrapper');
+            if(!btn||!wrapper)return;
+            btn.addEventListener('click',()=>{
+              const isHidden=wrapper.style.display==='none';
+              wrapper.style.display=isHidden?'block':'none';
+              btn.textContent=isHidden?'Hide Routes':'Show Routes';
+            });
+          })();
+        <\/script>
+      </body>
+    </html>`);
+  reportWindow.document.close();
+  reportWindow.addEventListener('beforeunload',()=>URL.revokeObjectURL(csvUrl),{once:true});
+}
+
+function jumpToPin(i){activePin=i;const o=pins[i];pins.forEach((p,j)=>{if(p._m)p._m.setIcon(L.divIcon({className:'',html:'<div class="tac-marker"><div class="tac-ring"></div><div class="tac-dot"></div></div>',iconSize:[28,28],iconAnchor:[14,14]}));});if(o._m){o._m.setIcon(L.divIcon({className:'',html:'<div class="tac-marker"><div class="tac-ring"></div><div class="tac-dot"></div></div>',iconSize:[28,28],iconAnchor:[14,14]}));o._m.openPopup();map.setView([o.lat,o.lon],Math.max(map.getZoom(),13));}updateInfoBar(o);renderHistory();}
+function removePin(i){if(pins[i]&&pins[i]._m)map.removeLayer(pins[i]._m);pins.splice(i,1);renderHistory();if(!pins.length)document.getElementById('map-info-bar').style.display='none';}
+function clearHistory(){pins.forEach(p=>{if(p._m)map.removeLayer(p._m);});pins.length=0;renderHistory();document.getElementById('map-info-bar').style.display='none';routes.forEach(r=>{if(r.layer)map.removeLayer(r.layer);});routes.length=0;}
+function setLayer(name){Object.values(layers).forEach(l=>{if(map.hasLayer(l))map.removeLayer(l);});layers[name].addTo(map);document.querySelectorAll('.map-bar-btns .map-icon-btn').forEach(b=>b.classList.remove('active-layer'));document.getElementById(`btn-layer-${name}`).classList.add('active-layer');}
+function fitSheet(){if(mapReady)map.fitBounds(activeSheet.mapBounds,{padding:[20,20]});}
+function toRad(v){return v*Math.PI/180;}
+function distanceBetween(lat1,lon1,lat2,lon2){const R=6371,dLat=toRad(lat2-lat1),dLon=toRad(lon2-lon1),a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)*Math.sin(dLon/2),c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));return R*c;}
+function formatDistance(km){if(!isFinite(km))return'—';if(km>=1)return`${km.toFixed(2)} km`;return`${Math.round(km*1000)} m`;}
+function formatMinutes(minutes){if(!isFinite(minutes))return'—';const totalSeconds=Math.round(minutes*60);const hours=Math.floor(totalSeconds/3600);const mins=Math.floor((totalSeconds%3600)/60);const secs=totalSeconds%60;if(hours)return`${hours}h ${String(mins).padStart(2,'0')}m ${String(secs).padStart(2,'0')}s`;if(mins)return`${mins}m ${String(secs).padStart(2,'0')}s`;return`${secs}s`;}
+function buildReportCSV(rows){const csv=rows.map(row=>row.map(cell=>`"${String(cell||'').replace(/"/g,'""')}"`).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=UTF-8'});return URL.createObjectURL(blob);}
+function escapeHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function centerOnUserLocation(zoom=15){if(mapReady&&userLatLng)map.setView(userLatLng,Math.max(map.getZoom(),zoom));}
+function startUserLocationWatch(opts={}){
+  if(!navigator.geolocation)return;
+  if(userLatLng&&opts.centerOnFound)centerOnUserLocation(opts.zoom||15);
+  if(geoWatchId!==null)return;
+  geoWatchId=navigator.geolocation.watchPosition(pos=>{
+    userLatLng=L.latLng(pos.coords.latitude,pos.coords.longitude);
+    if(mapReady){
+      if(userMarker)userMarker.setLatLng(userLatLng);
+      else userMarker=L.circleMarker(userLatLng,{radius:8,color:'#ffb830',fillColor:'#ffb830',fillOpacity:0.6,weight:2}).addTo(map);
+      if(opts.centerOnFound)centerOnUserLocation(opts.zoom||15);
+    }
+    renderHistory();
+    if(activePin>=0&&pins[activePin])updateInfoBar(pins[activePin]);
+  },err=>{if(!opts.quiet)alert(`Location error: ${err.message}`);},{enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+}
+function ensureUserLocation(opts={}){startUserLocationWatch(opts);}
+function toggleRuler(){if(!mapReady)return;rulerMode=!rulerMode;const btn=document.getElementById('btn-ruler');btn?.classList.toggle('active-layer',rulerMode);const output=document.getElementById('ruler-output');if(rulerMode){map.getContainer().style.cursor='crosshair';output.textContent=userLatLng?'Ruler active · move cursor.':'Ruler active · waiting for location.';map.on('mousemove',e=>{if(!rulerMode||!userLatLng)return;const current=e.latlng;if(!current)return;const seg=[[userLatLng.lat,userLatLng.lng],[current.lat,current.lng]];if(rulerLine)rulerLine.setLatLngs(seg);else rulerLine=L.polyline(seg,{color:'blue',weight:3}).addTo(map);if(pointerCircle)pointerCircle.setLatLng(current);else pointerCircle=L.circleMarker(current,{radius:5,color:'#00c9ff',fillColor:'#00c9ff',fillOpacity:0.8}).addTo(map);const km=(map.distance(userLatLng,current)/1000).toFixed(2);if(rulerTooltip)rulerTooltip.setLatLng(current).setContent(`Distance: ${km} km`);else rulerTooltip=L.tooltip({permanent:true,direction:'right',offset:[12,0],className:'ruler-tooltip'}).setLatLng(current).setContent(`Distance: ${km} km`).addTo(map);output.textContent=`Distance: ${km} km`;});}else{map.getContainer().style.cursor='';map.off('mousemove');if(rulerLine)map.removeLayer(rulerLine);if(pointerCircle)map.removeLayer(pointerCircle);if(rulerTooltip)map.removeLayer(rulerTooltip);rulerLine=pointerCircle=rulerTooltip=null;output.textContent='Ruler off · click the ruler button to measure again.';}}
+function toggleFullscreen(){if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}
+function switchTab(tab){document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById(`tab-${tab}`).classList.add('active');document.querySelectorAll('.tab-btn')[tab==='g2c'?0:tab==='c2g'?1:2].classList.add('active');if(tab==='map'){initMap();setTimeout(()=>map.invalidateSize(),150);}}
+function goToMap(){if(!lastResult)return;switchTab('map');setTimeout(()=>{map.invalidateSize();addPin(lastResult);},200);}
+let currentMode='dec';
+function setMode(m){currentMode=m;document.getElementById('dec-inputs').style.display=m==='dec'?'':'none';document.getElementById('dms-inputs').style.display=m==='dms'?'':'none';document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));document.getElementById(`mode-${m}`).classList.add('active');}
+function convertGrid(){try{const v=document.getElementById('grid-input').value.trim();if(!/^\d{6}$/.test(v))throw new Error('Must be exactly 6 digits');const gE=parseInt(v.slice(0,3),10),gN=parseInt(v.slice(3,6),10),matchedSheet=findSheetForGrid(gE,gN);if(!matchedSheet)throw new Error('Grid reference is outside all loaded sheets');if(matchedSheet.id!==activeSheet.id)selectSheet(matchedSheet.id);const r=doGridToGeo(v);document.getElementById('out-lat-dms').textContent=fmtDMS(r.latDMS.d,r.latDMS.m,r.latDMS.s,'S');document.getElementById('out-lon-dms').textContent=fmtDMS(r.lonDMS.d,r.lonDMS.m,r.lonDMS.s,'E');document.getElementById('out-lat-dec').textContent=`-${r.latS.toFixed(8)}°`;document.getElementById('out-lon-dec').textContent=`${r.lonDeg.toFixed(8)}°`;document.getElementById('g2c-prec').textContent=`[${activeSheet.name}]  TM: E=${r.stdE.toFixed(2)} m  N=${r.stdN.toFixed(2)} m`;document.getElementById('g2c-result').classList.add('show');document.getElementById('g2c-steps-btn').style.display='flex';lastResult={gridRef:r.gridRef,latS:r.latS,lonE:r.lonDeg,latDMSstr:fmtDMS(r.latDMS.d,r.latDMS.m,r.latDMS.s,'S'),lonDMSstr:fmtDMS(r.lonDMS.d,r.lonDMS.m,r.lonDMS.s,'E'),stdE:r.stdE,stdN:r.stdN,src:'grid',name:'Conversion result',sheet:activeSheet.name};document.getElementById('g2c-map-btn').classList.add('visible');}catch(e){document.getElementById('g2c-err').textContent='⚠ '+e.message;document.getElementById('g2c-err').classList.add('show');}}
+function convertGeo(){try{let latS,lonE;if(currentMode==='dec'){latS=parseFloat(document.getElementById('dec-lat').value);lonE=parseFloat(document.getElementById('dec-lon').value);if(isNaN(latS)||isNaN(lonE))throw new Error('Enter valid decimal degrees');}else{latS=dms2dec(+document.getElementById('dms-lat-d').value||0,+document.getElementById('dms-lat-m').value||0,+document.getElementById('dms-lat-s').value||0);lonE=dms2dec(+document.getElementById('dms-lon-d').value||0,+document.getElementById('dms-lon-m').value||0,+document.getElementById('dms-lon-s').value||0);}const matchedSheet=findSheetForGeo(latS,lonE);if(!matchedSheet)throw new Error('Coordinates are outside all loaded sheets');if(matchedSheet.id!==activeSheet.id)selectSheet(matchedSheet.id);const r=doGeoToGrid(latS,lonE);document.getElementById('out-gridref').textContent=r.gridRef;document.getElementById('out-ge-raw').textContent=r.gE_raw.toFixed(4);document.getElementById('out-gn-raw').textContent=r.gN_raw.toFixed(4);document.getElementById('out-tm-e').textContent=`${r.stdE.toFixed(2)} m`;document.getElementById('out-tm-n').textContent=`${r.stdN.toFixed(2)} m`;document.getElementById('c2g-prec').textContent=`[${activeSheet.name}]  Raw gE=${r.gE_raw.toFixed(4)} → ${r.gE}  gN=${r.gN_raw.toFixed(4)} → ${r.gN}`;document.getElementById('c2g-result').classList.add('show');document.getElementById('c2g-steps-btn').style.display='flex';lastResult={gridRef:r.gridRef,latS,lonE,latDMSstr:fmtDMS(r.latDMS.d,r.latDMS.m,r.latDMS.s,'S'),lonDMSstr:fmtDMS(r.lonDMS.d,r.lonDMS.m,r.lonDMS.s,'E'),stdE:r.stdE,stdN:r.stdN,src:'geo',name:'Conversion result',sheet:activeSheet.name};document.getElementById('c2g-map-btn').classList.add('visible');}catch(e){document.getElementById('c2g-err').textContent='⚠ '+e.message;document.getElementById('c2g-err').classList.add('show');}}
+function toggleSteps(t){const b=document.getElementById(`${t}-steps-btn`),x=document.getElementById(`${t}-steps`);b.classList.toggle('open',x.classList.toggle('show'));}
+function copyResult(t){const btn=document.getElementById(`${t}-copy`);let txt='';if(t==='g2c')txt=`Lat: ${document.getElementById('out-lat-dms').textContent} (${document.getElementById('out-lat-dec').textContent})\nLon: ${document.getElementById('out-lon-dms').textContent} (${document.getElementById('out-lon-dec').textContent})`;else txt=`Grid Ref: ${document.getElementById('out-gridref').textContent}\nTM E: ${document.getElementById('out-tm-e').textContent}\nTM N: ${document.getElementById('out-tm-n').textContent}`;navigator.clipboard.writeText(txt).then(()=>{btn.textContent='✓ COPIED';btn.classList.add('copied');setTimeout(()=>{btn.textContent='⧉ COPY';btn.classList.remove('copied');},1800);});}
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const t=document.querySelector('.tab-content.active').id;if(t==='tab-g2c')convertGrid();else if(t==='tab-c2g')convertGeo();});
+window.addEventListener('load',()=>{document.getElementById('login-password')?.focus();});
+</script>
+</body>
+</html>
